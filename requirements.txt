@@ -1,0 +1,14 @@
+fastapi
+uvicorn
+python-multipart
+langchain
+langchain-community
+pinecone
+langchain-pinecone
+langchain-huggingface
+langgraph
+sentence-transformers
+qdrant-client
+pymupdf
+python-dotenv
+langchain-groq

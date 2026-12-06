@@ -1,0 +1,25 @@
+
+# Node.js
+node_modules/
+frontend/node_modules/
+.next/
+frontend/.next/
+
+# Python
+venv/
+.venv/
+__pycache__/
+*.pyc
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Build files
+dist/
+build/
+
+# IDE
+.vscode/
+.idea/
