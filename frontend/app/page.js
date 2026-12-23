@@ -5,6 +5,7 @@ import {
   AlertCircle,
   BookOpen,
   CheckCircle2,
+  Clock,
   FileText,
   Globe,
   Loader2,
@@ -138,6 +139,8 @@ export default function HomePage() {
         citations: data.citations || [],
         retryCount: data.retry_count ?? 0,
         answerSupported: Boolean(data.answer_supported),
+        latencyMs: data.latency_ms ?? null,
+        stageLatencies: data.stage_latencies_ms || null,
         error: data.error || null,
       };
       setMessages((prev) => [...prev, assistantMsg]);
@@ -415,6 +418,24 @@ export default function HomePage() {
                           {msg.retryCount > 0 && (
                             <span className="badge badge-neutral">
                               Rewritten ×{msg.retryCount}
+                            </span>
+                          )}
+
+                          {msg.latencyMs != null && (
+                            <span
+                              className="badge badge-neutral"
+                              title={
+                                msg.stageLatencies
+                                  ? Object.entries(msg.stageLatencies)
+                                      .map(([k, v]) => `${k}: ${v}ms`)
+                                      .join(" | ")
+                                  : undefined
+                              }
+                            >
+                              <Clock size={13} />
+                              {msg.latencyMs >= 1000
+                                ? `${(msg.latencyMs / 1000).toFixed(2)}s`
+                                : `${Math.round(msg.latencyMs)}ms`}
                             </span>
                           )}
                         </div>

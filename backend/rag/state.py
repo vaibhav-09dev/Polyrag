@@ -1,5 +1,5 @@
 
-from typing import TypedDict, List, Optional, Any
+from typing import TypedDict, List, Optional, Any, Dict
 
 
 class RAGState(TypedDict):
@@ -35,6 +35,9 @@ class RAGState(TypedDict):
 
     # Source citations
     citations: List[dict]
+
+    # Per-stage latency in milliseconds
+    latency_ms: Dict[str, float]
 
     # Error information
     error: Optional[str]

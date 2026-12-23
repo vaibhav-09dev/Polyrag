@@ -107,10 +107,14 @@ if __name__ == "__main__":
         "relevant": False,
         "answer_supported": False,
         "citations": [],
+        "latency_ms": {},
         "error": None
     }
 
+    import time
+    t0 = time.perf_counter()
     result = rag_graph.invoke(initial_state)
+    total_ms = round((time.perf_counter() - t0) * 1000, 2)
 
     print("\nFINAL ANSWER:")
     print(result["answer"])
@@ -120,3 +124,5 @@ if __name__ == "__main__":
 
     print("\nRETRIES:")
     print(result["retry_count"])
+
+    print(f"\nLATENCY: total={total_ms}ms | stages={result.get('latency_ms', {})}")

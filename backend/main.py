@@ -2,11 +2,12 @@ import logging
 import os
 import shutil
 import tempfile
+import time
 from contextlib import asynccontextmanager
 from typing import Any
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, field_validator
 
@@ -55,6 +56,15 @@ app.add_middleware(
 )
 
 
+@app.middleware("http")
+async def add_process_time_header(request: Request, call_next):
+    start = time.perf_counter()
+    response = await call_next(request)
+    elapsed_ms = round((time.perf_counter() - start) * 1000, 2)
+    response.headers["X-Process-Time-Ms"] = str(elapsed_ms)
+    return response
+
+
 # -----------------------------
 # Request & Response schemas
 # -----------------------------
@@ -87,6 +97,8 @@ class ChatResponse(BaseModel):
     citations: list[dict[str, Any]]
     retry_count: int
     answer_supported: bool
+    latency_ms: float = 0.0
+    stage_latencies_ms: dict[str, float] = Field(default_factory=dict)
     error: str | None = None
 
 
@@ -94,6 +106,7 @@ class UploadResponse(BaseModel):
     success: bool
     filename: str
     chunks_stored: int
+    latency_ms: float = 0.0
 
 
 # -----------------------------
@@ -130,6 +143,7 @@ def upload_pdf(file: UploadFile = File(...)):
         raise HTTPException(status_code=400, detail="Only PDF files are supported.")
 
     tmp_path = None
+    start = time.perf_counter()
     try:
         with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp:
             shutil.copyfileobj(file.file, tmp)
@@ -140,10 +154,13 @@ def upload_pdf(file: UploadFile = File(...)):
             chunk.metadata["source"] = filename
 
         ids = add_documents(chunks)
+        elapsed_ms = round((time.perf_counter() - start) * 1000, 2)
+        logger.info("Uploaded %s (%d chunks) in %.2fms", filename, len(ids), elapsed_ms)
         return UploadResponse(
             success=True,
             filename=filename,
             chunks_stored=len(ids),
+            latency_ms=elapsed_ms,
         )
 
     except HTTPException:
@@ -163,6 +180,7 @@ def upload_pdf(file: UploadFile = File(...)):
 
 @app.post("/chat", response_model=ChatResponse)
 def chat(request: ChatRequest):
+    start = time.perf_counter()
     try:
         initial_state = {
             "question": request.question,
@@ -176,10 +194,14 @@ def chat(request: ChatRequest):
             "relevant": False,
             "answer_supported": False,
             "citations": [],
+            "latency_ms": {},
             "error": None,
         }
 
         result = rag_graph.invoke(initial_state)
+        total_ms = round((time.perf_counter() - start) * 1000, 2)
+        stage_latencies = result.get("latency_ms", {})
+        logger.info("Chat completed in %.2fms | stages=%s", total_ms, stage_latencies)
 
         return ChatResponse(
             success=True,
@@ -190,6 +212,8 @@ def chat(request: ChatRequest):
             citations=result.get("citations", []),
             retry_count=result.get("retry_count", 0),
             answer_supported=result.get("answer_supported", False),
+            latency_ms=total_ms,
+            stage_latencies_ms=stage_latencies,
             error=result.get("error"),
         )
 

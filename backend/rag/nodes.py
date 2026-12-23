@@ -1,5 +1,7 @@
 
+from functools import wraps
 import os
+import time
 
 from dotenv import load_dotenv
 from pydantic import BaseModel, Field
@@ -64,9 +66,30 @@ class ValidationOutput(BaseModel):
 
 
 # ----------------------------------
+# 2b. Latency timing helper
+# ----------------------------------
+
+def timed_node(stage_name: str):
+    """Measure node execution time in ms and accumulate into state['latency_ms']."""
+    def decorator(func):
+        @wraps(func)
+        def wrapper(state: RAGState) -> dict:
+            start = time.perf_counter()
+            result = func(state)
+            elapsed_ms = round((time.perf_counter() - start) * 1000, 2)
+            timings = dict(state.get("latency_ms") or {})
+            timings[stage_name] = round(timings.get(stage_name, 0.0) + elapsed_ms, 2)
+            result["latency_ms"] = timings
+            return result
+        return wrapper
+    return decorator
+
+
+# ----------------------------------
 # 3. Language detection
 # ----------------------------------
 
+@timed_node("detect_language")
 def detect_language(state: RAGState):
 
     selected_language = state.get("language", "auto")
@@ -104,6 +127,7 @@ def detect_language(state: RAGState):
 # 4. Retrieve documents from Pinecone
 # ----------------------------------
 
+@timed_node("retrieve")
 def retrieve(state: RAGState):
 
     retriever = get_retriever()
@@ -126,6 +150,7 @@ def retrieve(state: RAGState):
 # 5. Grade retrieved documents
 # ----------------------------------
 
+@timed_node("grade")
 def grade_documents(state: RAGState):
 
     question = (
@@ -179,6 +204,7 @@ def grade_documents(state: RAGState):
 # 6. Rewrite query
 # ----------------------------------
 
+@timed_node("rewrite")
 def rewrite_query(state: RAGState):
 
     prompt = ChatPromptTemplate.from_template(
@@ -206,6 +232,7 @@ def rewrite_query(state: RAGState):
 # 7. Generate answer
 # ----------------------------------
 
+@timed_node("generate")
 def generate_answer(state: RAGState):
 
     documents = state.get("documents", [])
@@ -273,6 +300,7 @@ def generate_answer(state: RAGState):
 # 8. Validate generated answer
 # ----------------------------------
 
+@timed_node("validate")
 def validate_answer(state: RAGState):
 
     documents = state.get("documents", [])

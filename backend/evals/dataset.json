@@ -1,0 +1,47 @@
+[
+  {
+    "id": "en_ai_basics",
+    "question": "What is Artificial Intelligence?",
+    "language": "auto",
+    "expected_language": "en",
+    "expect_relevant": true,
+    "reference_answer": "Artificial Intelligence refers to systems or machines that mimic human intelligence to perform tasks such as learning, reasoning, and problem-solving.",
+    "expected_keywords": ["artificial intelligence", "intelligence"]
+  },
+  {
+    "id": "hi_main_topic",
+    "question": "इस दस्तावेज़ में मुख्य विषय क्या है?",
+    "language": "auto",
+    "expected_language": "hi",
+    "expect_relevant": true,
+    "reference_answer": "दस्तावेज़ में कृत्रिम बुद्धिमत्ता, सौर ऊर्जा और रिचार्जेबल बैटरी जैसे विषयों की जानकारी दी गई है।",
+    "expected_keywords": []
+  },
+  {
+    "id": "en_solar_panel",
+    "question": "How does a solar panel work?",
+    "language": "auto",
+    "expected_language": "en",
+    "expect_relevant": true,
+    "reference_answer": "A solar panel converts sunlight into electricity using photovoltaic cells.",
+    "expected_keywords": ["solar", "electricity"]
+  },
+  {
+    "id": "cross_lingual_batteries_hi",
+    "question": "Explain rechargeable batteries in Hindi.",
+    "language": "hi",
+    "expected_language": "hi",
+    "expect_relevant": true,
+    "reference_answer": "रिचार्जेबल बैटरी ऐसी बैटरी होती है जिसे बार-बार चार्ज करके उपयोग किया जा सकता है।",
+    "expected_keywords": []
+  },
+  {
+    "id": "out_of_scope_stock_price",
+    "question": "What is the exact stock price of Apple today?",
+    "language": "auto",
+    "expected_language": "en",
+    "expect_relevant": false,
+    "reference_answer": "I couldn't find sufficient information in the uploaded documents to answer this question.",
+    "expected_keywords": []
+  }
+]
