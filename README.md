@@ -1,243 +1,142 @@
-# 🌍 PolyRAG – Multilingual Corrective RAG System
+# PolyRAG
 
-**PolyRAG** is an AI-powered multilingual Retrieval-Augmented Generation (RAG) system designed to answer questions from uploaded PDF documents across multiple languages.
+A full-stack, **multilingual Corrective RAG (CRAG)** system built with **LangGraph**, **FastAPI**, **Pinecone**, **Groq**, and **Next.js 15**.
 
-Unlike traditional RAG systems, PolyRAG incorporates **Corrective RAG (CRAG)** techniques to evaluate retrieved documents, improve retrieval when necessary, and validate generated answers before presenting them to users.
+PolyRAG automatically detects the user's query language (or uses a selected target language), retrieves relevant PDF chunks from Pinecone, grades each chunk for relevance, rewrites low-relevance queries up to 2 times, and validates the generated answer against retrieved context before returning cited responses.
 
-The system supports multilingual question answering, allowing users to interact with their documents in different languages.
+---
 
-## ✨ Key Features
+## Key Features
 
-- **Multilingual Question Answering:** Ask questions in languages such as English, Hindi, and Spanish.
-- **PDF-Based Knowledge Retrieval:** Upload PDF documents and retrieve relevant information from their content.
-- **Corrective RAG (CRAG):** Evaluates retrieved documents for relevance before generating an answer.
-- **Language Detection:** Automatically identifies the language of incoming queries.
-- **Response Language Selection:** Allows users to choose their preferred answer language.
-- **Retrieval Evaluation:** Grades retrieved documents and triggers query rewriting when retrieval quality is insufficient.
-- **Answer Validation:** Checks generated answers against retrieved context.
-- **Source Citations:** Provides document references and page numbers to improve transparency.
-- **Vector Search:** Uses Pinecone for storing and retrieving document embeddings.
+- **Corrective RAG Pipeline (`LangGraph`)**: Stateful 6-node workflow (`detect_language` → `retrieve` → `grade` → `rewrite` → `generate` → `validate`) with conditional retry routing.
+- **Multilingual Support**: Auto-detects ISO 639-1 language codes and supports explicit language selection (`en`, `hi`, `es`, `fr`, `de`, `mr`, `ta`, `ar`, and more), including cross-lingual Q&A (e.g., asking in English and answering in Hindi).
+- **Fail-Closed Answer Validation**: Uses structured JSON-schema outputs (`ChatGroq` + Pydantic) to grade retrieved chunks and verify that generated answers are grounded in source context; rejects unsupported or out-of-scope claims instead of hallucinating.
+- **PDF Ingestion & Page-Level Citations**: Extracts and splits PDFs via `PyMuPDF` (`800`-char chunks, `150`-char overlap), deduplicates with SHA-256 IDs, and returns source filenames and 1-based page citations.
+- **Latency Observability & Evaluation Suite**:
+  - `@timed_node` decorator tracks per-stage latencies (`stage_latencies_ms`) across retries.
+  - FastAPI HTTP middleware injects `X-Process-Time-Ms` response headers and end-to-end `latency_ms`.
+  - Automated evaluation runner (`backend/evals/run_evals.py`) computes deterministic metrics, LLM-as-a-judge scores, and `min` / `mean` / `p50` / `p95` / `max` latency statistics.
+- **Next.js 15 Frontend**: Drag-and-drop PDF upload, language selector, inline citations, validation status badges, and 4 persistent themes (*Paper & Ink*, *Obsidian*, *Sage & Moss*, *Swiss Grid*).
 
-## 🏗️ Architecture
+---
 
-```text
-             User
-               |
-               v
-        Next.js Frontend
-               |
-               v
-         FastAPI Backend
-               |
-               v
-         LangGraph Workflow
-               |
-               v
-        Language Detection
-               |
-               v
-        Query Processing
-               |
-               v
-         Pinecone Search
-               |
-               v
-       Document Retrieval
-               |
-               v
-       Document Grading
-               |
-          +----+----+
-          |         |
-       Relevant  Not Relevant
-          |         |
-          |     Query Rewriting
-          |         |
-          |      Retry Search
-          |         |
-          +----+----+
-               |
-               v
-        Answer Generation
-               |
-               v
-        Answer Validation
-               |
-               v
-       Multilingual Response
-               |
-               v
-          User Output
+## Architecture
+
+```mermaid
+flowchart LR
+    A([START]) --> B[detect_language]
+    B --> C[retrieve]
+    C --> D[grade]
+    D -->|relevant or retry_count >= 2| E[generate]
+    D -->|not relevant and retry_count < 2| F[rewrite]
+    F --> C
+    E --> G[validate]
+    G --> H([END])
 ```
 
-## 🛠️ Tech Stack
+---
 
-| Component | Technology |
-|---|---|
-| Programming Language | Python |
-| Frontend | Next.js |
-| Backend | FastAPI |
-| AI Orchestration | LangGraph |
-| LLM Provider | Groq |
-| Vector Database | Pinecone |
-| Document Processing | PDF extraction |
-| Retrieval Approach | RAG + Corrective RAG |
-| Version Control | Git & GitHub |
+## Tech Stack
 
-## 📂 Project Structure
+- **Backend**: Python, FastAPI, Uvicorn, Pydantic
+- **Orchestration & LLM**: LangGraph, LangChain, Groq (`ChatGroq`, default `openai/gpt-oss-120b`)
+- **Ingestion & Vector Store**: PyMuPDF (`PyMuPDFLoader`), `RecursiveCharacterTextSplitter`, Pinecone (`documents.batch_upsert` / `documents.search` with `EmbedQuery`)
+- **Frontend**: Next.js 15, React 19, Lucide Icons
+
+---
+
+## Project Structure
 
 ```text
-PolyRAG/
-│
+Polyrag/
 ├── backend/
+│   ├── main.py                  # FastAPI app, /health, /upload, /chat, latency middleware
 │   ├── database/
-│   │   └── vectorstore.py
-│   │
-│   ├── nodes.py
-│   ├── graph.py
-│   └── main.py
-│
+│   │   └── vectorstore.py       # Pinecone index, batch upsert, and custom BaseRetriever
+│   ├── ingestion/
+│   │   ├── loader.py            # PyMuPDF loader and text chunking (800 / 150)
+│   │   └── embedder.py          # HuggingFace embeddings helper
+│   ├── rag/
+│   │   ├── graph.py             # LangGraph StateGraph & conditional routing
+│   │   ├── nodes.py             # Timed CRAG nodes & structured output schemas
+│   │   ├── prompts.py           # System/task prompts
+│   │   └── state.py             # RAGState TypedDict
+│   └── evals/
+│       ├── dataset.json         # Multilingual & out-of-scope test cases
+│       ├── evaluators.py        # Deterministic & LLM-as-a-judge scorers + latency stats
+│       ├── run_evals.py         # CLI eval runner (--mock, --no-llm-judge)
+│       └── test_evals_and_latency.py
 ├── frontend/
-│   ├── app/
-│   ├── components/
-│   ├── package.json
-│   └── ...
-│
-├── requirements.txt
-├── .env.example
-├── .gitignore
-└── README.md
+│   ├── app/                     # Next.js App Router UI & themes
+│   └── lib/api.js               # Backend API client
+└── requirements.txt
 ```
 
-*The structure above is illustrative; adjust it to match your actual repository.*
+---
 
-## ⚙️ Installation and Setup
+## Getting Started
 
-### 1. Clone the Repository
-
-```bash
-git clone https://github.com/vaibhav-09dev/Polyrag.git
-cd Polyrag
-```
-
-### 2. Backend Setup
-
-Create a virtual environment:
-
-```bash
-python -m venv venv
-```
-
-Activate it on Windows:
-
-```powershell
-.\venv\Scripts\Activate.ps1
-```
-
-Install dependencies:
-
-```bash
-pip install -r requirements.txt
-```
-
-### 3. Configure Environment Variables
-
-Create a `.env` file in the project root or the location expected by your backend configuration.
+### 1. Environment Variables
+Create a `.env` file in the project root:
 
 ```env
-GROQ_API_KEY=your_groq_api_key
 PINECONE_API_KEY=your_pinecone_api_key
-PINECONE_INDEX_NAME=your_index_name
+PINECONE_INDEX_NAME=your_pinecone_index_name
+PINECONE_NAMESPACE=default
+GROQ_API_KEY=your_groq_api_key
+GROQ_MODEL=openai/gpt-oss-120b
+CORS_ORIGINS=*
 ```
 
-Never commit your `.env` file or expose API keys publicly.
-
-### 4. Run the Backend
-
-```bash
-python -m uvicorn backend.main:app --reload
+### 2. Run the Backend
+```powershell
+python -m venv venv
+.\venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+uvicorn backend.main:app --reload
 ```
+API endpoints:
+- `GET /health` — Service & environment health check
+- `POST /upload` — Upload and index a `.pdf` document
+- `POST /chat` — Ask a question (`{"question": "...", "language": "auto"}`)
 
-Backend:
-
-`http://127.0.0.1:8000`
-
-API Documentation:
-
-`http://127.0.0.1:8000/docs`
-
-### 5. Frontend Setup
-
-Open another terminal:
-
-```bash
+### 3. Run the Frontend
+```powershell
 cd frontend
 npm install
 npm run dev
 ```
-
-Frontend:
-
-`http://localhost:3000`
-
-## 🧠 How PolyRAG Works
-
-**1. Document Ingestion**
-
-PDF documents are processed, split into smaller chunks, converted into embeddings, and stored in Pinecone with metadata such as source filenames and page numbers.
-
-**2. Query Processing**
-
-The system receives a user query and detects its language. It also considers the selected response language.
-
-**3. Document Retrieval**
-
-Pinecone performs vector similarity search to retrieve relevant document chunks.
-
-**4. Corrective Retrieval**
-
-A document grading component evaluates retrieved chunks. If the results are not relevant enough, the system rewrites the query and retries retrieval.
-
-**5. Answer Generation**
-
-The LLM generates an answer grounded in the retrieved document context.
-
-**6. Answer Validation**
-
-The generated response is validated against the retrieved information before being returned with source citations.
-
-## 🌐 Multilingual Capabilities
-
-PolyRAG is designed to support multilingual document interaction.
-
-Example:
-
-| User Query | Expected Response |
-|---|---|
-| What is Artificial Intelligence? | English |
-| आर्टिफिशियल इंटेलिजेंस क्या है? | Hindi |
-| ¿Qué es la inteligencia artificial? | Spanish |
-
-Users can also select a preferred response language independently of their query language.
-
-## 🚀 Future Improvements
-
-- Conversation memory for contextual follow-up questions.
-- Expanded multilingual embedding support.
-- Retrieval evaluation using Precision@K, Recall@K and MRR.
-- Latency and response-time monitoring.
-- Automated evaluation of answer faithfulness and relevance.
-- Support for additional document formats.
-- Improved query rewriting and retrieval strategies.
-
-## 👨‍💻 Author
-
-**Vaibhav Singh**
-
-Computer Science Engineering Student | AI/ML Developer
-
-- GitHub: [@vaibhav-09dev](https://github.com/vaibhav-09dev)
+Optionally set `NEXT_PUBLIC_API_BASE_URL` (defaults to `/api`).
 
 ---
 
-*PolyRAG – Making knowledge accessible across languages.*
+## Evaluation & Latency Benchmarks
+
+Run the unit tests (offline mock mode):
+```powershell
+python -m unittest backend.evals.test_evals_and_latency
+```
+
+Run the evaluation suite:
+```powershell
+# Offline mock run
+python -m backend.evals.run_evals --mock --no-llm-judge
+
+# Live evaluation run against Pinecone + Groq
+python -m backend.evals.run_evals
+```
+
+### Latest Live Evaluation Summary (5 cases: English, Hindi, Cross-lingual, Out-of-scope)
+| Metric | Score |
+| :--- | :--- |
+| Language Accuracy | `1.00` (100%) |
+| Retrieval Relevance | `1.00` (100%) |
+| Answer Supported Rate | `1.00` (100%) |
+| Keyword Recall | `1.00` (100%) |
+| Faithfulness (LLM Judge) | `1.00` (100%) |
+| Answer Relevance (LLM Judge) | `0.774` |
+| Citation Score | `0.60` |
+
+**Latency Breakdown (`eval_20261227_075548.json`)**:
+- **End-to-end**: `7.87s` min · `55.30s` p50 · `109.34s` p95 · `122.74s` max
+- **Stage means**: `retrieve` `2.37s` · `detect_language` `4.10s` · `validate` `4.22s` · `generate` `4.27s` · `rewrite` `13.01s` · `grade` `40.76s`
