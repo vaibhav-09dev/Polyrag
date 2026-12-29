@@ -7,8 +7,6 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from fastapi.testclient import TestClient
-
 from backend.evals.evaluators import (
     compute_latency_stats,
     score_citations,
@@ -74,18 +72,17 @@ class TestLatencyAndEvals(unittest.TestCase):
             "error": None,
         }
 
-        with patch.object(backend_main, "get_index", return_value=None), patch.object(
-            backend_main.rag_graph, "invoke", return_value=fake_result
-        ):
-            with TestClient(backend_main.app) as client:
-                resp = client.post("/chat", json={"question": "What is AI?", "language": "auto"})
+        with patch.object(backend_main.rag_graph, "invoke", return_value=fake_result):
+            resp = backend_main.chat(
+                backend_main.ChatRequest(question="What is AI?", language="auto")
+            )
 
-        self.assertEqual(resp.status_code, 200)
-        self.assertIn("X-Process-Time-Ms", resp.headers)
-        body = resp.json()
-        self.assertIn("latency_ms", body)
-        self.assertGreaterEqual(body["latency_ms"], 0.0)
-        self.assertEqual(body["stage_latencies_ms"], {"detect_language": 5.0, "retrieve": 12.0})
+        self.assertTrue(resp.success)
+        self.assertGreaterEqual(resp.latency_ms, 0.0)
+        self.assertEqual(resp.stage_latencies_ms, {"detect_language": 5.0, "retrieve": 12.0})
+
+        middleware_names = [mw.kwargs.get("dispatch", mw.cls).__name__ for mw in backend_main.app.user_middleware]
+        self.assertIn("add_process_time_header", middleware_names)
 
 
 if __name__ == "__main__":

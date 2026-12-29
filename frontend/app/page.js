@@ -10,11 +10,11 @@ import {
   Globe,
   Loader2,
   Menu,
+  Palette,
   RefreshCw,
   Send,
   ShieldAlert,
   ShieldCheck,
-  Sparkles,
   Trash2,
   UploadCloud,
   X,
@@ -31,6 +31,13 @@ const LANGUAGE_OPTIONS = [
   { code: "mr", label: "Marathi / मराठी (mr)" },
   { code: "ta", label: "Tamil / தமிழ் (ta)" },
   { code: "ar", label: "Arabic / العربية (ar)" },
+];
+
+const THEME_PALETTES = [
+  { id: "paper", name: "Paper & Ink", colors: ["#f5f1e8", "#c2410c", "#1c1917"] },
+  { id: "obsidian", name: "Obsidian", colors: ["#0d0d0b", "#f59e0b", "#f3f1ea"] },
+  { id: "sage", name: "Sage & Moss", colors: ["#ecf2ec", "#1b6b46", "#13251b"] },
+  { id: "swiss", name: "Swiss Grid", colors: ["#ffffff", "#1d4ed8", "#0f172a"] },
 ];
 
 const STARTER_PROMPTS = [
@@ -53,9 +60,22 @@ export default function HomePage() {
   const [uploadedDocs, setUploadedDocs] = useState([]);
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [theme, setTheme] = useState("paper");
 
   const fileInputRef = useRef(null);
   const messagesEndRef = useRef(null);
+
+  useEffect(() => {
+    const saved = window.localStorage.getItem("polyrag-theme");
+    if (saved && THEME_PALETTES.some((p) => p.id === saved)) {
+      setTheme(saved);
+    }
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+    window.localStorage.setItem("polyrag-theme", theme);
+  }, [theme]);
 
   const refreshHealth = async () => {
     setApiStatus("checking");
@@ -167,7 +187,7 @@ export default function HomePage() {
   };
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" data-theme={theme}>
       {sidebarOpen && (
         <div
           className="sidebar-backdrop"
@@ -179,9 +199,7 @@ export default function HomePage() {
       <aside className={`sidebar ${sidebarOpen ? "open" : ""}`}>
         <div className="sidebar-header">
           <div className="brand">
-            <div className="brand-icon">
-              <Sparkles size={18} />
-            </div>
+            <div className="brand-mark">PR</div>
             <div>
               <h1>PolyRAG</h1>
               <p>Multilingual Corrective RAG</p>
@@ -216,6 +234,35 @@ export default function HomePage() {
             <RefreshCw size={14} className={apiStatus === "checking" ? "spin" : ""} />
           </button>
         </div>
+
+        <section className="sidebar-section">
+          <span className="section-label">
+            <Palette size={14} />
+            Theme &amp; Design
+          </span>
+          <div className="theme-grid" role="group" aria-label="Color palette">
+            {THEME_PALETTES.map((palette) => (
+              <button
+                key={palette.id}
+                type="button"
+                className={`theme-btn ${theme === palette.id ? "active" : ""}`}
+                onClick={() => setTheme(palette.id)}
+                aria-pressed={theme === palette.id}
+              >
+                <span className="theme-swatches" aria-hidden="true">
+                  {palette.colors.map((hex) => (
+                    <span
+                      key={hex}
+                      className="swatch"
+                      style={{ backgroundColor: hex }}
+                    />
+                  ))}
+                </span>
+                <span>{palette.name}</span>
+              </button>
+            ))}
+          </div>
+        </section>
 
         <section className="sidebar-section">
           <label className="section-label" htmlFor="language-select">
@@ -345,9 +392,10 @@ export default function HomePage() {
         <div className="messages-container">
           {messages.length === 0 ? (
             <div className="empty-state">
-              <div className="empty-badge">
-                <BookOpen size={24} />
-              </div>
+              <span className="empty-eyebrow">
+                <BookOpen size={14} />
+                Corrective Multilingual Retrieval
+              </span>
               <h3>Ask your documents in any language</h3>
               <p>
                 PolyRAG detects your question language, retrieves matching chunks from
@@ -355,7 +403,7 @@ export default function HomePage() {
                 factual grounding.
               </p>
               <div className="starter-grid">
-                {STARTER_PROMPTS.map((prompt) => (
+                {STARTER_PROMPTS.map((prompt, index) => (
                   <button
                     key={prompt}
                     type="button"
@@ -363,7 +411,8 @@ export default function HomePage() {
                     onClick={() => handleSend(prompt)}
                     disabled={isSending}
                   >
-                    {prompt}
+                    <span className="starter-index">0{index + 1}</span>
+                    <span>{prompt}</span>
                   </button>
                 ))}
               </div>
